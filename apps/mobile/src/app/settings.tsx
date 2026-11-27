@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 import { addCoins, livesAt, refillLives, totalStars, updateSettings } from '@match3/meta';
 import { devClock, now, today, useNow } from '../store/clock';
 import { devListPending, devTestNotification, enableFromSettings } from '../store/notifications';
-import { resetProgress, setProgress, useProgress } from '../store/progress';
+import { resetProgress, setProgress, settleLivesNow, useProgress } from '../store/progress';
 import { colors as theme } from '../theme';
 
 export default function Settings() {
@@ -61,9 +61,9 @@ export default function Settings() {
           </Text>
           <View style={styles.devRow}>
             {[
-              ['+30 min', () => devClock.advance(30 * 60_000)],
-              ['+1 día', () => devClock.advance(24 * 3600_000)],
-              ['Reloj real', () => devClock.reset()],
+              ['+30 min', () => (devClock.advance(30 * 60_000), settleLivesNow())],
+              ['+1 día', () => (devClock.advance(24 * 3600_000), settleLivesNow())],
+              ['Reloj real', () => (devClock.reset(), settleLivesNow())],
               ['Vidas llenas', () => setProgress(refillLives)],
               ['+500 🪙', () => setProgress((p) => addCoins(p, 500))],
               ['Notificación en 5 s', devTestNotification],

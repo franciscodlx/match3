@@ -3,7 +3,8 @@
 // never flashes an empty state.
 import { useSyncExternalStore } from 'react';
 import Storage from 'expo-sqlite/kv-store';
-import { emptyProgress, parseProgress, type Progress } from '@match3/meta';
+import { emptyProgress, parseProgress, settleLives, type Progress } from '@match3/meta';
+import { now } from './clock';
 import { feedbackSettings } from '../game/feedback';
 
 const KEY = 'match3.progress.v1';
@@ -21,6 +22,9 @@ export function setProgress(update: (p: Progress) => Progress) {
 }
 
 export const resetProgress = () => setProgress(() => emptyProgress());
+
+/** Stores regenerated lives, and restarts a wait left in the future by a clock that went back. */
+export const settleLivesNow = () => setProgress((p) => settleLives(p, now()));
 
 const subscribe = (l: () => void) => {
   listeners.add(l);

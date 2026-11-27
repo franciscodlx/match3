@@ -22,8 +22,13 @@ export function livesAt(p: Progress, now: number): LivesView {
   return { count: lives, full: false, nextIn, fullIn: nextIn + (MAX_LIVES - lives - 1) * LIFE_REGEN_MS };
 }
 
-/** Folds regenerated lives into the stored count, keeping the partial progress towards the next one. */
-function settleLives(p: Progress, now: number): Progress {
+/**
+ * Folds regenerated lives into the stored count, keeping the partial progress towards the next one.
+ * If the clock went back (now < since), the wait restarts from now: no lives granted, but the
+ * countdown runs again instead of staying frozen until the clock catches up. The app calls this
+ * whenever it comes to the foreground, because `livesAt` alone can't move `since`.
+ */
+export function settleLives(p: Progress, now: number): Progress {
   const { count, since } = p.lives;
   if (count >= MAX_LIVES) return p;
   if (now < since) return { ...p, lives: { count, since: now } }; // clock went back: restart the wait

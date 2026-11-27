@@ -9,6 +9,7 @@ import {
   livesAt,
   localDay,
   loseLife,
+  settleLives,
   spendCoins,
   winCoins,
   addCoins,
@@ -55,6 +56,18 @@ test('moving the clock back never grants lives', () => {
   const q = loseLife(p, T0 - 60 * MIN); // played with the clock an hour behind
   assert.equal(q.lives.count, 3);
   assert.equal(livesAt(q, T0 - 60 * MIN + LIFE_REGEN_MS).count, 4);
+});
+
+test('after the clock goes back, settling restarts the wait instead of freezing it', () => {
+  let p = emptyProgress();
+  for (let i = 0; i < 3; i++) p = loseLife(p, T0 + 24 * 60 * MIN); // played with the clock a day ahead
+  const real = T0 + 10 * MIN; // back to the real clock
+  assert.deepEqual(livesAt(p, real), { count: 2, full: false, nextIn: LIFE_REGEN_MS, fullIn: 3 * LIFE_REGEN_MS });
+  assert.equal(livesAt(p, real + 20 * MIN).nextIn, LIFE_REGEN_MS); // frozen: since is still a day ahead
+  p = settleLives(p, real);
+  assert.equal(livesAt(p, real).count, 2); // nothing granted
+  assert.equal(livesAt(p, real + 20 * MIN).nextIn, 10 * MIN); // the countdown runs again
+  assert.equal(livesAt(p, real + 3 * LIFE_REGEN_MS).count, 5);
 });
 
 test('coins: wins pay by stars, continues cost coins', () => {

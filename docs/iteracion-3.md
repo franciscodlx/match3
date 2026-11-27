@@ -43,8 +43,12 @@ Resultado:
 La sesión terminó a medianoche, así que la vuelta por aviso y la del día siguiente quedan para
 la mañana. Se cierra la iteración suponiendo que funcionan; si algo falla, va como corrección:
 
-- [ ] 9:00 — "¡Vidas llenas! ♥" llega; al tocarlo, el registro muestra `notification kind=lives-full`.
-- [ ] 10:00 — "🎁 Nueva recompensa lista" llega; al reclamar, la racha queda en 🔥 2.
+- [x] "¡Vidas llenas! ♥" llega en la mañana y al tocarlo abre la app (`open via=lives-full`).
+  Lo tocó a las 8:35, antes de las 9:00 que daba el plan: queda la sospecha de un aviso viejo
+  programado con el reloj de prueba (ver hallazgo 4). Desde la 3.4 el registro anota el plan
+  programado al salir (`scheduled tz=… plan=…`) para comprobarlo.
+- [ ] "🎁 Nueva recompensa lista" — no tocó hoy: con el reloj de prueba ya se había reclamado la del
+  27 (racha 2). Llega el 28 a las 10:00; al reclamar, la racha debe quedar en 🔥 3.
 - [ ] ¿Dos avisos con una hora de diferencia molestan? Si sí, juntarlos en uno.
 
 ## Hallazgos y cambios
@@ -60,6 +64,16 @@ la mañana. Se cierra la iteración suponiendo que funcionan; si algo falla, va 
 3. **El aviso de prueba no salía con la app abierta**, porque el manejador oculta los avisos en
    primer plano.
    → Solo se muestran en primer plano los avisos marcados como `test` (botón de desarrollo).
+
+4. **Vidas congeladas al regresar el reloj.** Las vidas perdidas con el reloj de prueba
+   adelantado dejaron el inicio de la espera (`since`) en el futuro. Al volver al reloj real,
+   `livesAt` no regalaba vidas (bien), pero el contador se quedaba en "30:00" sin bajar hasta que
+   el reloj real alcanzara esa hora (~un día), y el aviso "vidas llenas" se reprogramaba a
+   "ahora + 90 min" en cada salida, así que llegaba sin que las vidas se llenaran. En producción
+   pasaría igual si alguien adelanta y luego regresa la hora del iPhone.
+   → `settleLives` (exportada) reinicia la espera desde el momento en que el reloj regresó; la app
+   la llama al abrir, al volver a primer plano y al mover el reloj de prueba. Prueba nueva en
+   `economy.test.ts`.
 
 **Veredicto: iteración 3 cerrada** (con la confirmación de los avisos de la mañana pendiente).
 El ciclo vidas → espera → regreso funciona con el reloj real y la economía tiene pruebas

@@ -8,7 +8,7 @@ import { syncNotifications } from '../store/notifications';
 import * as Notifications from 'expo-notifications';
 import { playlog } from '../game/playlog';
 import { now } from '../store/clock';
-import { getProgress } from '../store/progress';
+import { getProgress, settleLivesNow } from '../store/progress';
 import { livesAt } from '@match3/meta';
 import { colors } from '../theme';
 
@@ -19,16 +19,25 @@ export default function RootLayout() {
     // Playtest: when sessions start and end, and whether a notification brought the player back.
     let openedAt = Date.now();
     const lives = () => livesAt(getProgress(), now()).count;
+    settleLivesNow();
     const cold = Notifications.getLastNotificationResponse();
     playlog({ type: 'session', event: 'open', cold: true, via: cold?.notification.request.identifier, lives: lives() });
     let state = AppState.currentState;
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active' && state !== 'active') {
         openedAt = Date.now();
+        settleLivesNow();
         playlog({ type: 'session', event: 'open', cold: false, lives: lives() });
       } else if (next === 'background' && state !== 'background') {
         playlog({ type: 'session', event: 'close', seconds: Math.round((Date.now() - openedAt) / 1000), lives: lives() });
-        syncNotifications();
+        syncNotifications().then((list) =>
+          playlog({
+            type: 'session',
+            event: 'scheduled',
+            tz: -new Date().getTimezoneOffset(), // minutes east of UTC; CST = -360
+            plan: list.map((n) => `${n.kind}@${new Date(n.at).toISOString()}`).join(' ') || 'ninguno',
+          }),
+        );
       }
       state = next;
     });

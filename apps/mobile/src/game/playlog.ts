@@ -28,7 +28,7 @@ export type FeelLog = { type: 'feel'; level: string; status: 'won' | 'lost'; fee
 /** Session-loop events: opening/leaving the app, rewards, lives. Extra fields are flat key/values. */
 export type SessionLog = {
   type: 'session';
-  event: 'open' | 'close' | 'notification' | 'daily' | 'life-lost' | 'no-lives' | 'continue';
+  event: 'open' | 'close' | 'scheduled' | 'notification' | 'daily' | 'life-lost' | 'no-lives' | 'continue';
 } & Record<string, string | number | boolean | undefined>;
 
 export const playlogEnabled = __DEV__ && !!URL;

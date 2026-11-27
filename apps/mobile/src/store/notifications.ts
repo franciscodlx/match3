@@ -38,11 +38,12 @@ export async function enableFromSettings() {
   return false;
 }
 
-/** Replaces every pending notification with the current plan. */
-export async function syncNotifications() {
+/** Replaces every pending notification with the current plan; returns what got scheduled (real time). */
+export async function syncNotifications(): Promise<{ kind: string; at: number }[]> {
+  const scheduled: { kind: string; at: number }[] = [];
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
-    if (!(await granted())) return;
+    if (!(await granted())) return scheduled;
     // The plan is in app time; the OS schedules in real time (they differ only under the dev clock).
     const shift = devClock.offset();
     for (const n of planNotifications(getProgress(), now(), -new Date(now()).getTimezoneOffset())) {
@@ -53,10 +54,12 @@ export async function syncNotifications() {
         content: { title: n.title, body: n.body, data: { kind: n.kind } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
       });
+      scheduled.push({ kind: n.kind, at });
     }
   } catch {
     // Notifications are a nicety: never let them break the game.
   }
+  return scheduled;
 }
 
 // ── Dev tools (Ajustes) ──
