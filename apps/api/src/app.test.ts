@@ -113,4 +113,57 @@ for (const [kind, make] of stores)
       assert.equal(bad.statusCode, 400);
       assert.equal((await app.inject({ method: 'GET', url: '/v1/levels/nope/leaderboard' })).statusCode, 404);
     });
+
+    test('challenge: a clean win becomes a link; a friend plays the same board', async () => {
+      const host = await newPlayer('Franco');
+      const friend = await newPlayer('Gabi');
+      const auth = (t: string) => ({ authorization: `Bearer ${t}` });
+
+      const created = await app.inject({ method: 'POST', url: '/v1/challenges', headers: auth(host.token), payload: winBody });
+      assert.equal(created.statusCode, 201);
+      const c = created.json();
+      assert.match(c.id, /^[2-9a-zA-Z]{8}$/);
+      assert.equal(c.url, `http://localhost:80/r/${c.id}`);
+      assert.equal(c.score, win.score);
+
+      // The friend sees who and what to beat (not the swaps: that would hand over the solution).
+      const seen = (await app.inject({ method: 'GET', url: `/v1/challenges/${c.id}`, headers: auth(friend.token) })).json();
+      assert.equal(seen.name, 'Franco');
+      assert.equal(seen.deal, win.deal);
+      assert.equal(seen.mine, false);
+      assert.equal(seen.swaps, undefined);
+
+      // Same board: replaying the host's moves ties (no beat); a different run is judged on its own.
+      const tie = await app.inject({ method: 'POST', url: `/v1/challenges/${c.id}/results`, headers: auth(friend.token), payload: { swaps: win.swaps } });
+      assert.equal(tie.statusCode, 200);
+      assert.deepEqual(
+        { status: tie.json().status, score: tie.json().score, beat: tie.json().beat, target: tie.json().target, by: tie.json().by },
+        { status: 'won', score: win.score, beat: false, target: win.score, by: 'Franco' },
+      );
+      assert.equal(tie.json().challenge.entries[0].me, true);
+
+      // A log that doesn't fit this board is refused.
+      const elsewhere = botGame(LEVELS.get('9')!, 'lost', 8).swaps; // moves from another level's board
+      const bad = await app.inject({ method: 'POST', url: `/v1/challenges/${c.id}/results`, headers: auth(friend.token), payload: { swaps: elsewhere } });
+      assert.equal(bad.statusCode, 422);
+
+      const page = await app.inject({ method: 'GET', url: `/r/${c.id}` });
+      assert.equal(page.statusCode, 200);
+      assert.match(page.body, /Franco te reta/);
+      assert.match(page.body, new RegExp(`match3://reto/${c.id}`));
+      assert.match(page.body, /og:title/);
+    });
+
+    test('challenge: only clean wins, names escaped, unknown ids 404', async () => {
+      const p = await newPlayer('<x>'.replace(/[<>]/g, '') + '&"Zoe"');
+      const { score: _l, ...lost } = botGame(LEVELS.get('9')!, 'lost', 8);
+      const r = await app.inject({ method: 'POST', url: '/v1/challenges', headers: { authorization: `Bearer ${p.token}` }, payload: lost });
+      assert.equal(r.json().error, 'not-a-clean-win');
+      const c = (await app.inject({ method: 'POST', url: '/v1/challenges', headers: { authorization: `Bearer ${p.token}` }, payload: winBody })).json();
+      const page = await app.inject({ method: 'GET', url: `/r/${c.id}` });
+      assert.match(page.body, /x&amp;&quot;Zoe&quot; te reta/);
+      assert.equal((await app.inject({ method: 'GET', url: '/r/zzzzzzzz' })).statusCode, 404);
+      assert.equal((await app.inject({ method: 'GET', url: '/v1/challenges/zzzzzzzz' })).statusCode, 404);
+      assert.equal((await app.inject({ method: 'GET', url: '/v1/challenges/../../etc' })).statusCode, 404);
+    });
   });

@@ -57,10 +57,21 @@ type Props = {
   onOpenRanking?: () => void;
   coins: number;
   continueCost: number;
-  /** Pays for a continue; false if the player can't afford it. */
-  onContinue: () => boolean;
+  /** Pays for a continue; false if the player can't afford it. Absent: no continues (challenges). */
+  onContinue?: () => boolean;
+  /** The game just ended (won or lost, before any continue). */
+  onEnd?: (final: GameState) => void;
+  /** Offered on a clean win (no extra moves): share this board as a challenge. */
+  onChallenge?: (final: GameState) => void | Promise<void>;
+  /** Result of a challenge attempt, shown on the end card. */
+  challengeResult?: ChallengeResultView | null;
+  exitLabel?: string;
 };
 type GameResult = { won: boolean; stars: number; score: number };
+export type ChallengeResultView =
+  | { kind: 'sending' }
+  | { kind: 'done'; beat: boolean; won: boolean; score: number; target: number; by: string }
+  | { kind: 'error' };
 export type StandingView =
   | { kind: 'sending' }
   | { kind: 'ranked'; rank: number; best: number; score: number }
@@ -74,6 +85,8 @@ const fmt = (n: number) => n.toLocaleString('es-MX');
 
 export function GameScreen(props: Props) {
   const { level, hasNext, onRetry, onNext, onExit, onWin, onLoss, coins, continueCost, onContinue, standing, onOpenRanking } = props;
+  const { onEnd, onChallenge, challengeResult, exitLabel = 'Mapa' } = props;
+  const [sharing, setSharing] = useState(false);
   const { width } = useWindowDimensions();
   const boardPx = Math.min(width - 24, 480);
   const cell = boardPx / SIZE;
@@ -302,6 +315,7 @@ export function GameScreen(props: Props) {
           avgFps: perf.avgFps,
           minFps: perf.minFps,
         });
+        onEnd?.(end);
         if (end.status === 'won') onWin({ won: true, stars: starsFor(end), score: end.score }, end);
         setEnding({ state: end, stars: starsFor(end), perf });
       }
@@ -334,7 +348,7 @@ export function GameScreen(props: Props) {
   };
   const doContinue = () => {
     const revived = continueGame(game.current);
-    if (!revived || !onContinue()) return;
+    if (!revived || !onContinue?.()) return;
     game.current = revived;
     setHud((h) => ({ ...h, movesLeft: revived.movesLeft }));
     setEnding(null);
@@ -459,7 +473,38 @@ export function GameScreen(props: Props) {
               </Pressable>
             )}
             <Goals goals={goalProgress(ending.state)} />
-            {ending.state.status === 'lost' && (
+            {challengeResult && (
+              <View style={[styles.rankRow, challengeResult.kind === 'done' && challengeResult.beat && styles.beatRow]}>
+                <Text style={styles.rankText}>
+                  {challengeResult.kind === 'sending'
+                    ? 'Enviando tu resultado…'
+                    : challengeResult.kind === 'error'
+                      ? 'No se pudo enviar tu resultado. Revisa tu conexión.'
+                      : challengeResult.beat
+                        ? `🎉 ¡Superaste a ${challengeResult.by}! ${fmt(challengeResult.score)} contra ${fmt(challengeResult.target)}`
+                        : challengeResult.won
+                          ? `Te faltaron ${fmt(Math.max(1, challengeResult.target - challengeResult.score + 1))} pts para superar a ${challengeResult.by}`
+                          : `${challengeResult.by} sigue arriba con ${fmt(challengeResult.target)}. ¡Otra vez!`}
+                </Text>
+              </View>
+            )}
+            {ending.state.status === 'won' && onChallenge && ending.state.continuesAt.length === 0 && (
+              <Pressable
+                style={[styles.btn, styles.btnChallenge, sharing && styles.btnDisabled]}
+                disabled={sharing}
+                onPress={async () => {
+                  setSharing(true);
+                  try {
+                    await onChallenge(ending.state);
+                  } finally {
+                    setSharing(false);
+                  }
+                }}
+              >
+                <Text style={styles.btnContinueText}>{sharing ? 'Creando reto…' : '⚔️ Retar a un amigo'}</Text>
+              </Pressable>
+            )}
+            {ending.state.status === 'lost' && onContinue && (
               <Pressable
                 style={[styles.btn, styles.btnContinue, coins < continueCost && styles.btnDisabled]}
                 disabled={coins < continueCost}
@@ -497,7 +542,7 @@ export function GameScreen(props: Props) {
             )}
             <View style={styles.cardActions}>
               <Pressable style={[styles.btn, styles.btnGhost]} onPress={ending.state.status === 'lost' ? leaveLost(onExit) : onExit}>
-                <Text style={styles.btnText}>Mapa</Text>
+                <Text style={styles.btnText}>{exitLabel}</Text>
               </Pressable>
               <Pressable style={[styles.btn, styles.btnGhost]} onPress={ending.state.status === 'lost' ? leaveLost(onRetry) : onRetry}>
                 <Text style={styles.btnText}>Reintentar</Text>
@@ -557,6 +602,8 @@ const styles = StyleSheet.create({
   btnContinue: { backgroundColor: theme.good, alignItems: 'center', marginTop: 8 },
   btnContinueText: { color: '#0F1220', fontWeight: '900', fontSize: 16 },
   btnDisabled: { opacity: 0.5 },
+  btnChallenge: { backgroundColor: '#FFB400', alignItems: 'center', marginTop: 4 },
+  beatRow: { backgroundColor: '#1F4D3A' },
   rankRow: { backgroundColor: theme.surfaceHi, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', gap: 2 },
   rankText: { color: theme.text, fontSize: 15, fontWeight: '700', textAlign: 'center' },
   rankLink: { color: theme.accent, fontSize: 13, fontWeight: '700' },

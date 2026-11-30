@@ -175,3 +175,41 @@ export function submitGame(game: GameSubmission): Promise<SubmitResult | null> {
 export async function fetchLeaderboard(level: string): Promise<Leaderboard> {
   return request<Leaderboard>('GET', `/v1/levels/${encodeURIComponent(level)}/leaderboard?limit=50`, undefined, storedAccount()?.token);
 }
+
+// ── Challenges: "beat my score on this exact board" ──
+
+export type ChallengeEntry = { name: string; status: 'won' | 'lost'; score: number; stars: number; me: boolean };
+export type Challenge = {
+  id: string;
+  name: string; // who challenges
+  level: string;
+  deal: number;
+  score: number;
+  stars: number;
+  mine: boolean;
+  entries: ChallengeEntry[];
+};
+export type ChallengeAttempt = {
+  status: 'won' | 'lost';
+  score: number;
+  stars: number;
+  target: number;
+  by: string;
+  beat: boolean;
+  challenge: Challenge;
+};
+
+/** Turns a clean win into a challenge link (the server re-checks the game). */
+export async function createChallenge(game: GameSubmission): Promise<{ id: string; url: string; score: number }> {
+  const a = await ensureAccount();
+  return request('POST', '/v1/challenges', game, a.token);
+}
+
+export async function fetchChallenge(id: string): Promise<Challenge> {
+  return request('GET', `/v1/challenges/${encodeURIComponent(id)}`, undefined, storedAccount()?.token);
+}
+
+export async function submitChallengeAttempt(id: string, swaps: Swap[]): Promise<ChallengeAttempt> {
+  const a = await ensureAccount();
+  return request('POST', `/v1/challenges/${encodeURIComponent(id)}/results`, { swaps }, a.token);
+}

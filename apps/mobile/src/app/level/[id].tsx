@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import { Alert, Share } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { dealLevel } from '@match3/game-core';
 import { LEVELS } from '@match3/levels';
 import { CONTINUE_COST, addCoins, canPlay, isUnlocked, livesAt, loseLife, recordGame, spendCoins, winCoins } from '@match3/meta';
 import { GameScreen, type StandingView } from '../../game/GameScreen';
-import { apiEnabled, submitGame } from '../../net/api';
+import { apiEnabled, createChallenge, submitGame } from '../../net/api';
 import { now } from '../../store/clock';
 import { playlog } from '../../game/playlog';
 import { getProgress, setProgress, useProgress } from '../../store/progress';
@@ -15,7 +16,7 @@ const newDeal = () => Math.floor(Math.random() * 1e6);
 export default function LevelRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   // Every attempt deals a fresh board: goals, moves and jelly are fixed, the layout is not.
-  // A challenge link (iteration 4) will carry the exact deal instead.
+  // A challenge plays a fixed deal instead: see reto/[id].tsx.
   const [deal, setDeal] = useState(newDeal);
   const progress = useProgress();
   const [standing, setStanding] = useState<StandingView | null>(null);
@@ -64,10 +65,24 @@ export default function LevelRoute() {
         if (canPlay(getProgress(), now())) {
           setStanding(null);
           setDeal(newDeal());
-        }
-        else router.replace({ pathname: '/', params: { nolives: '1' } });
+        } else router.replace({ pathname: '/', params: { nolives: '1' } });
       }}
       standing={standing}
+      onChallenge={
+        apiEnabled
+          ? async (final) => {
+              try {
+                const c = await createChallenge({ level: level.id, deal, swaps: final.swaps, continuesAt: final.continuesAt });
+                playlog({ type: 'session', event: 'challenge-created', level: level.id, score: c.score });
+                await Share.share({
+                  message: `¿Me superas? Hice ${c.score.toLocaleString('es-MX')} puntos en el nivel ${level.id} de Match3. Mismo tablero para los dos: ${c.url}`,
+                });
+              } catch {
+                Alert.alert('No se pudo crear el reto', 'Revisa tu conexión e inténtalo de nuevo.');
+              }
+            }
+          : undefined
+      }
       onOpenRanking={apiEnabled ? () => router.push({ pathname: '/ranking/[id]', params: { id: level.id } }) : undefined}
       onNext={() => next && router.replace({ pathname: '/level/[id]', params: { id: next.id } })}
       onExit={() => (router.canGoBack() ? router.back() : router.replace('/'))}

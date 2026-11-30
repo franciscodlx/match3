@@ -1,5 +1,5 @@
 import pg from 'pg';
-import type { GameRecord, Player, RankEntry, Store } from './store.ts';
+import type { Challenge, ChallengeEntry, GameRecord, Player, RankEntry, Store } from './store.ts';
 
 // Schema changes are appended here, never edited: each runs once, in order, recorded in `migrations`.
 const MIGRATIONS = [
@@ -22,6 +22,27 @@ const MIGRATIONS = [
      created_at timestamptz not null default now()
    );
    create index games_ranked on games (level, player_id, score desc, created_at) where status = 'won' and continues = 0;`,
+  `create table challenges (
+     id text primary key,
+     player_id uuid not null references players(id) on delete cascade,
+     level text not null,
+     deal integer not null,
+     score integer not null,
+     stars smallint not null,
+     swaps jsonb not null,
+     created_at timestamptz not null default now()
+   );
+   create table challenge_results (
+     id bigserial primary key,
+     challenge_id text not null references challenges(id) on delete cascade,
+     player_id uuid not null references players(id) on delete cascade,
+     status text not null check (status in ('won', 'lost')),
+     score integer not null,
+     stars smallint not null,
+     swaps jsonb not null,
+     created_at timestamptz not null default now()
+   );
+   create index challenge_results_by_challenge on challenge_results (challenge_id, player_id);`,
 ];
 
 async function migrate(pool: pg.Pool) {
@@ -86,6 +107,40 @@ export async function pgStore(connectionString: string): Promise<Store> {
     async rankOf(level, playerId) {
       const { rows } = await pool.query<RankEntry>(`select * from (${RANKED}) r where "playerId" = $2`, [level, playerId]);
       return rows[0] ?? null;
+    },
+    async createChallenge(c) {
+      await pool.query(
+        'insert into challenges (id, player_id, level, deal, score, stars, swaps) values ($1, $2, $3, $4, $5, $6, $7)',
+        [c.id, c.playerId, c.level, c.deal, c.score, c.stars, JSON.stringify(c.swaps)],
+      );
+    },
+    async challenge(id) {
+      const { rows } = await pool.query<Challenge>(
+        `select c.id, c.player_id as "playerId", p.name, c.level, c.deal, c.score, c.stars
+         from challenges c join players p on p.id = c.player_id where c.id = $1`,
+        [id],
+      );
+      return rows[0] ?? null;
+    },
+    async addChallengeResult(challengeId, r) {
+      await pool.query(
+        'insert into challenge_results (challenge_id, player_id, status, score, stars, swaps) values ($1, $2, $3, $4, $5, $6)',
+        [challengeId, r.playerId, r.status, r.score, r.stars, JSON.stringify(r.swaps)],
+      );
+    },
+    async challengeEntries(challengeId, limit) {
+      const { rows } = await pool.query<ChallengeEntry>(
+        `select * from (
+           select distinct on (r.player_id) r.player_id as "playerId", p.name, r.status, r.score, r.stars, r.created_at
+           from challenge_results r join players p on p.id = r.player_id
+           where r.challenge_id = $1
+           order by r.player_id, (r.status = 'won') desc, r.score desc, r.created_at
+         ) best
+         order by (status = 'won') desc, score desc, created_at
+         limit $2`,
+        [challengeId, limit],
+      );
+      return rows.map(({ playerId, name, status, score, stars }) => ({ playerId, name, status, score, stars }));
     },
     async close() {
       await pool.end();

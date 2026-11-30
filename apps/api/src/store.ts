@@ -14,6 +14,12 @@ export type GameRecord = {
 
 export type RankEntry = { rank: number; playerId: string; name: string; score: number; stars: number };
 
+/** "Beat my score on this exact board": a verified win, shared by link. */
+export type Challenge = { id: string; playerId: string; name: string; level: string; deal: number; score: number; stars: number };
+export type ChallengeResult = { playerId: string; status: 'won' | 'lost'; score: number; stars: number; swaps: unknown };
+/** Best attempt per player on a challenge (wins first, then score). */
+export type ChallengeEntry = { playerId: string; name: string; status: 'won' | 'lost'; score: number; stars: number };
+
 /**
  * Ranking rule: a player's best score on a level, counting only wins without "continue"
  * (continues are bought with coins, and a ranking shouldn't be bought). Ties go to whoever got
@@ -26,12 +32,18 @@ export interface Store {
   addGame(game: GameRecord): Promise<void>;
   leaderboard(level: string, limit: number): Promise<RankEntry[]>;
   rankOf(level: string, playerId: string): Promise<RankEntry | null>;
+  createChallenge(c: Omit<Challenge, 'name'> & { swaps: unknown }): Promise<void>;
+  challenge(id: string): Promise<Challenge | null>;
+  addChallengeResult(challengeId: string, r: ChallengeResult): Promise<void>;
+  challengeEntries(challengeId: string, limit: number): Promise<ChallengeEntry[]>;
   close(): Promise<void>;
 }
 
 export function memoryStore(): Store {
   const players = new Map<string, Player & { tokenHash: string }>();
   const games: (GameRecord & { at: number })[] = [];
+  const challenges = new Map<string, Omit<Challenge, 'name'>>();
+  const results: (ChallengeResult & { challengeId: string; at: number })[] = [];
   let clock = 0; // insertion order stands in for time: deterministic ties in tests
 
   const ranking = (level: string): RankEntry[] => {
@@ -69,6 +81,32 @@ export function memoryStore(): Store {
     async rankOf(level, playerId) {
       return ranking(level).find((e) => e.playerId === playerId) ?? null;
     },
+    async createChallenge({ swaps: _swaps, ...c }) {
+      challenges.set(c.id, c);
+    },
+    async challenge(id) {
+      const c = challenges.get(id);
+      return c ? { ...c, name: players.get(c.playerId)!.name } : null;
+    },
+    async addChallengeResult(challengeId, r) {
+      results.push({ ...r, challengeId, at: clock++ });
+    },
+    async challengeEntries(challengeId, limit) {
+      const best = new Map<string, ChallengeResult & { at: number }>();
+      for (const r of results) {
+        if (r.challengeId !== challengeId) continue;
+        const b = best.get(r.playerId);
+        if (!b || betterAttempt(r, b)) best.set(r.playerId, r);
+      }
+      return [...best.values()]
+        .sort((a, b) => (betterAttempt(a, b) ? -1 : betterAttempt(b, a) ? 1 : a.at - b.at))
+        .slice(0, limit)
+        .map((r) => ({ playerId: r.playerId, name: players.get(r.playerId)!.name, status: r.status, score: r.score, stars: r.stars }));
+    },
     async close() {},
   };
 }
+
+/** Winning beats losing; then more points. */
+const betterAttempt = (a: { status: string; score: number }, b: { status: string; score: number }) =>
+  a.status !== b.status ? a.status === 'won' : a.score > b.score;
