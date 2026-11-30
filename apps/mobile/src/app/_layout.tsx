@@ -5,6 +5,7 @@ import { AppState, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { initFeedback } from '../game/feedback';
 import { syncNotifications } from '../store/notifications';
+import { flushGames } from '../net/api';
 import * as Notifications from 'expo-notifications';
 import { playlog } from '../game/playlog';
 import { now } from '../store/clock';
@@ -20,6 +21,7 @@ export default function RootLayout() {
     let openedAt = Date.now();
     const lives = () => livesAt(getProgress(), now()).count;
     settleLivesNow();
+    void flushGames(); // games finished offline last time
     const cold = Notifications.getLastNotificationResponse();
     playlog({ type: 'session', event: 'open', cold: true, via: cold?.notification.request.identifier, lives: lives() });
     let state = AppState.currentState;
@@ -27,6 +29,7 @@ export default function RootLayout() {
       if (next === 'active' && state !== 'active') {
         openedAt = Date.now();
         settleLivesNow();
+        void flushGames();
         playlog({ type: 'session', event: 'open', cold: false, lives: lives() });
       } else if (next === 'background' && state !== 'background') {
         playlog({ type: 'session', event: 'close', seconds: Math.round((Date.now() - openedAt) / 1000), lives: lives() });
@@ -56,6 +59,7 @@ export default function RootLayout() {
         {/* No swipe-back mid-game: leaving a level is a deliberate tap (it will cost a life). */}
         <Stack.Screen name="level/[id]" options={{ gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="ranking/[id]" options={{ presentation: 'modal' }} />
       </Stack>
       <StatusBar style="light" />
     </GestureHandlerRootView>

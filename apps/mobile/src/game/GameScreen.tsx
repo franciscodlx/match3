@@ -48,15 +48,24 @@ type Props = {
   onRetry: () => void;
   onNext: () => void;
   onExit: () => void;
-  onWin: (result: GameResult) => void;
+  /** `final` is the engine state at the end: its swaps + continuesAt replay the game exactly. */
+  onWin: (result: GameResult, final: GameState) => void;
   /** The loss became final: the player left a lost game, or quit mid-game (`quit`). Costs a life. */
-  onLoss: (result: GameResult, quit: boolean) => void;
+  onLoss: (result: GameResult, quit: boolean, final: GameState) => void;
+  /** This game's place in the level ranking, shown on the win card (null: no ranking). */
+  standing: StandingView | null;
+  onOpenRanking?: () => void;
   coins: number;
   continueCost: number;
   /** Pays for a continue; false if the player can't afford it. */
   onContinue: () => boolean;
 };
 type GameResult = { won: boolean; stars: number; score: number };
+export type StandingView =
+  | { kind: 'sending' }
+  | { kind: 'ranked'; rank: number; best: number; score: number }
+  | { kind: 'unranked' } // won with a continue: kept, but not ranked
+  | { kind: 'offline' };
 
 type Hud = { score: number; movesLeft: number; combo: number; comboKey: number; collected: number[]; jelly: number[] };
 type Ending = { state: GameState; stars: number; perf: FpsSummary; feel?: FeelLog['feel'] };
@@ -64,7 +73,7 @@ type Popup = { key: number; x: number; y: number; points: number };
 const fmt = (n: number) => n.toLocaleString('es-MX');
 
 export function GameScreen(props: Props) {
-  const { level, hasNext, onRetry, onNext, onExit, onWin, onLoss, coins, continueCost, onContinue } = props;
+  const { level, hasNext, onRetry, onNext, onExit, onWin, onLoss, coins, continueCost, onContinue, standing, onOpenRanking } = props;
   const { width } = useWindowDimensions();
   const boardPx = Math.min(width - 24, 480);
   const cell = boardPx / SIZE;
@@ -293,7 +302,7 @@ export function GameScreen(props: Props) {
           avgFps: perf.avgFps,
           minFps: perf.minFps,
         });
-        if (end.status === 'won') onWin({ won: true, stars: starsFor(end), score: end.score });
+        if (end.status === 'won') onWin({ won: true, stars: starsFor(end), score: end.score }, end);
         setEnding({ state: end, stars: starsFor(end), perf });
       }
     } finally {
@@ -307,7 +316,7 @@ export function GameScreen(props: Props) {
   const finalizeLoss = () => {
     if (lossReported.current) return;
     lossReported.current = true;
-    onLoss({ won: false, stars: 0, score: game.current.score }, game.current.status === 'playing');
+    onLoss({ won: false, stars: 0, score: game.current.score }, game.current.status === 'playing', game.current);
   };
   /** Leave a lost game: the loss is final now (no continue taken). */
   const leaveLost = (then: () => void) => () => {
@@ -433,6 +442,22 @@ export function GameScreen(props: Props) {
               </Text>
             )}
             {ending.state.status === 'won' && <Text style={styles.cardCoins}>+{winCoins(ending.stars)} 🪙</Text>}
+            {ending.state.status === 'won' && standing && (
+              <Pressable style={styles.rankRow} onPress={onOpenRanking} disabled={!onOpenRanking}>
+                <Text style={styles.rankText}>
+                  {standing.kind === 'sending'
+                    ? 'Enviando al ranking…'
+                    : standing.kind === 'ranked'
+                      ? standing.score >= standing.best
+                        ? `🏆 #${standing.rank} en el ranking del nivel`
+                        : `🏆 #${standing.rank} con tu mejor: ${fmt(standing.best)}`
+                      : standing.kind === 'unranked'
+                        ? 'Con movimientos extra no cuenta para el ranking'
+                        : 'Sin conexión: tu partida se enviará después'}
+                </Text>
+                {onOpenRanking && <Text style={styles.rankLink}>Ver ranking ›</Text>}
+              </Pressable>
+            )}
             <Goals goals={goalProgress(ending.state)} />
             {ending.state.status === 'lost' && (
               <Pressable
@@ -532,6 +557,9 @@ const styles = StyleSheet.create({
   btnContinue: { backgroundColor: theme.good, alignItems: 'center', marginTop: 8 },
   btnContinueText: { color: '#0F1220', fontWeight: '900', fontSize: 16 },
   btnDisabled: { opacity: 0.5 },
+  rankRow: { backgroundColor: theme.surfaceHi, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', gap: 2 },
+  rankText: { color: theme.text, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  rankLink: { color: theme.accent, fontSize: 13, fontWeight: '700' },
   btnGhost: { backgroundColor: theme.surfaceHi },
   btnText: { color: theme.text, fontWeight: '700', fontSize: 15 },
 });

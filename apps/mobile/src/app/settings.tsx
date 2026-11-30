@@ -1,10 +1,12 @@
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { addCoins, livesAt, refillLives, totalStars, updateSettings } from '@match3/meta';
 import { devClock, now, today, useNow } from '../store/clock';
 import { devListPending, devTestNotification, enableFromSettings } from '../store/notifications';
 import { resetProgress, setProgress, settleLivesNow, useProgress } from '../store/progress';
+import { apiEnabled, rename, useAccount } from '../net/api';
 import { colors as theme } from '../theme';
 
 export default function Settings() {
@@ -42,6 +44,8 @@ export default function Settings() {
           }}
         />
       </View>
+
+      {apiEnabled && <RankingName />}
 
       <View style={styles.group}>
         <Text style={styles.info}>
@@ -82,6 +86,47 @@ export default function Settings() {
   );
 }
 
+/** The name other players see in the rankings. Saving creates the anonymous account if needed. */
+function RankingName() {
+  const account = useAccount();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const value = draft ?? account?.name ?? '';
+  const save = async () => {
+    const name = value.trim();
+    if (!name || name === account?.name) return setDraft(null);
+    setSaving(true);
+    try {
+      await rename(name);
+      setDraft(null);
+    } catch {
+      Alert.alert('No se pudo guardar', 'Revisa tu conexión. Usa hasta 20 caracteres, sin < ni >.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <View style={styles.group}>
+      <View style={styles.row}>
+        <Text style={styles.label}>Nombre en el ranking</Text>
+        <TextInput
+          style={styles.input}
+          value={value}
+          onChangeText={setDraft}
+          onSubmitEditing={save}
+          onBlur={save}
+          placeholder={account ? undefined : 'Tu nombre'}
+          placeholderTextColor={theme.textDim}
+          maxLength={20}
+          editable={!saving}
+          returnKeyType="done"
+          autoCorrect={false}
+        />
+      </View>
+    </View>
+  );
+}
+
 function Row({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
     <View style={styles.row}>
@@ -100,6 +145,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12 },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: theme.surfaceHi },
   label: { color: theme.text, fontSize: 17 },
+  input: { color: theme.text, fontSize: 17, textAlign: 'right', flex: 1, marginLeft: 12, paddingVertical: 4 },
   info: { color: theme.textDim, fontSize: 15, paddingVertical: 14 },
   danger: { paddingVertical: 14, alignItems: 'center' },
   dangerText: { color: theme.bad, fontSize: 17, fontWeight: '600' },

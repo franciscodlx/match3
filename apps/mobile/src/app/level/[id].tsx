@@ -3,7 +3,8 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { dealLevel } from '@match3/game-core';
 import { LEVELS } from '@match3/levels';
 import { CONTINUE_COST, addCoins, canPlay, isUnlocked, livesAt, loseLife, recordGame, spendCoins, winCoins } from '@match3/meta';
-import { GameScreen } from '../../game/GameScreen';
+import { GameScreen, type StandingView } from '../../game/GameScreen';
+import { apiEnabled, submitGame } from '../../net/api';
 import { now } from '../../store/clock';
 import { playlog } from '../../game/playlog';
 import { getProgress, setProgress, useProgress } from '../../store/progress';
@@ -17,6 +18,7 @@ export default function LevelRoute() {
   // A challenge link (iteration 4) will carry the exact deal instead.
   const [deal, setDeal] = useState(newDeal);
   const progress = useProgress();
+  const [standing, setStanding] = useState<StandingView | null>(null);
   const index = LEVELS.findIndex((l) => l.id === id);
   // Entering a level needs a life, checked once at mount (losing this attempt must not redirect).
   const [allowed] = useState(() => index >= 0 && canPlay(getProgress(), now()) && (__DEV__ || isUnlocked(getProgress(), ORDER, id)));
@@ -29,9 +31,24 @@ export default function LevelRoute() {
       key={`${level.id}-${deal}`}
       level={dealLevel(level, deal)}
       hasNext={!!next}
-      onWin={(r) => setProgress((p) => addCoins(recordGame(p, level.id, r), winCoins(r.stars)))}
-      onLoss={(r, quit) => {
+      onWin={(r, final) => {
+        setProgress((p) => addCoins(recordGame(p, level.id, r), winCoins(r.stars)));
+        if (!apiEnabled) return;
+        setStanding({ kind: 'sending' });
+        submitGame({ level: level.id, deal, swaps: final.swaps, continuesAt: final.continuesAt }).then((res) =>
+          setStanding(
+            !res
+              ? { kind: 'offline' }
+              : res.ranked && res.best
+                ? { kind: 'ranked', rank: res.best.rank, best: res.best.score, score: res.score }
+                : { kind: 'unranked' },
+          ),
+        );
+      }}
+      onLoss={(r, quit, final) => {
         setProgress((p) => loseLife(recordGame(p, level.id, r), now()));
+        // Finished losses are sent too (the server keeps them for difficulty tuning); a quit isn't a game.
+        if (!quit) void submitGame({ level: level.id, deal, swaps: final.swaps, continuesAt: final.continuesAt });
         playlog({ type: 'session', event: 'life-lost', level: level.id, quit, lives: livesAt(getProgress(), now()).count });
       }}
       coins={progress.coins}
@@ -44,9 +61,14 @@ export default function LevelRoute() {
       }}
       onRetry={() => {
         // The loss already cost a life; with none left, back to the map's wait screen.
-        if (canPlay(getProgress(), now())) setDeal(newDeal());
+        if (canPlay(getProgress(), now())) {
+          setStanding(null);
+          setDeal(newDeal());
+        }
         else router.replace({ pathname: '/', params: { nolives: '1' } });
       }}
+      standing={standing}
+      onOpenRanking={apiEnabled ? () => router.push({ pathname: '/ranking/[id]', params: { id: level.id } }) : undefined}
       onNext={() => next && router.replace({ pathname: '/level/[id]', params: { id: next.id } })}
       onExit={() => (router.canGoBack() ? router.back() : router.replace('/'))}
     />
