@@ -7,16 +7,27 @@ Monorepo pnpm + turbo, basado en lo validado en el spike `ar-spike`.
 | Ruta | Qué es |
 | --- | --- |
 | `apps/mobile` | App Expo (SDK 58, RN 0.88, nueva arquitectura) — `com.helmmxfarma.match3` |
+| `apps/api` | API (Fastify + Postgres): cuentas anónimas, puntajes validados re-simulando con `game-core`, ranking |
 | `packages/game-core` | Motor del juego en TypeScript puro y determinista (`@match3/game-core`) |
 | `packages/levels` | Los 15 niveles en JSON, validador, bot y simulador de dificultad (`@match3/levels`) |
+| `packages/meta` | Progreso, vidas, monedas, recompensa diaria y plan de avisos, con el reloj inyectado (`@match3/meta`) |
 | `docs/` | Resultados por iteración |
 
 ## Desarrollo
 
 ```bash
 pnpm install
-pnpm test                                   # tests del motor y de niveles
+pnpm test                                   # tests de todos los paquetes (la API, en memoria)
 cd apps/mobile && npx expo start --dev-client --port 8081
+```
+
+API local (Postgres en Docker, puerto 5434; API en 8788):
+
+```bash
+cd apps/api
+pnpm db                 # levanta Postgres (crea también match3_test)
+pnpm dev                # API con recarga; migra al arrancar
+pnpm test:pg            # pruebas también contra Postgres (borra match3_test, nunca la de dev)
 ```
 
 Herramientas:

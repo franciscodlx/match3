@@ -1,0 +1,25 @@
+{
+  "name": "api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --experimental-strip-types src/main.ts",
+    "dev": "node --experimental-strip-types --watch src/main.ts",
+    "db": "docker compose up -d db",
+    "test": "node --experimental-strip-types --test src/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "test:pg": "TEST_DATABASE_URL=postgres://match3:match3-dev@127.0.0.1:5434/match3_test node --experimental-strip-types --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@match3/game-core": "workspace:*",
+    "@match3/levels": "workspace:*",
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.12.0",
+    "@types/pg": "^8.23.1",
+    "typescript": "~6.0.3"
+  }
+}

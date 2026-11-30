@@ -1,0 +1,19 @@
+# Local development database. Production (homelab) gets its own compose and secrets in 4.4.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: match3
+      POSTGRES_PASSWORD: match3-dev
+      POSTGRES_DB: match3
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - match3-db:/var/lib/postgresql/data
+      - ./db/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U match3"]
+      interval: 2s
+      retries: 15
+volumes:
+  match3-db:

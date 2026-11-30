@@ -38,6 +38,13 @@ export type Level = {
   stars?: [number, number, number]; // score thresholds for 1/2/3 stars (winning gives at least 1)
 };
 
+/**
+ * The level with board layout number `deal`: goals, moves and jelly stay; the pieces don't.
+ * Every attempt gets a fresh deal; a challenge or a ranked game sends its deal so anyone
+ * (the server, a friend) can play or check that exact board.
+ */
+export const dealLevel = (level: Level, deal: number): Level => ({ ...level, seed: `${level.seed}#${deal}` });
+
 export type GameStatus = 'playing' | 'won' | 'lost';
 export type Swap = [Cell, Cell];
 

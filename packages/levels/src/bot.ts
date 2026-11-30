@@ -1,4 +1,4 @@
-import { findValidSwaps, goalProgress, newGame, playSwap, rngFrom, seedState, type GameState, type Level } from '@match3/game-core';
+import { dealLevel, findValidSwaps, goalProgress, newGame, playSwap, rngFrom, seedState, type GameState, type Level } from '@match3/game-core';
 
 export type BotResult = { won: boolean; score: number; movesLeft: number; state: GameState };
 
@@ -22,7 +22,7 @@ function value(before: GameState, after: GameState): number {
 export function playBot(level: Level, run: number, topK = 3): BotResult {
   const rng = rngFrom(seedState(`bot-${level.id}-${run}`));
   // Same layout every run would test one board only: vary the seed per run.
-  let g = newGame({ ...level, seed: `${level.seed}#${run}` });
+  let g = newGame(dealLevel(level, run));
   while (g.status === 'playing') {
     const options = findValidSwaps(g.board)
       .map(([a, b]) => {

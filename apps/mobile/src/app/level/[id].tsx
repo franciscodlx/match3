@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { dealLevel } from '@match3/game-core';
 import { LEVELS } from '@match3/levels';
 import { CONTINUE_COST, addCoins, canPlay, isUnlocked, livesAt, loseLife, recordGame, spendCoins, winCoins } from '@match3/meta';
 import { GameScreen } from '../../game/GameScreen';
@@ -26,7 +27,7 @@ export default function LevelRoute() {
   return (
     <GameScreen
       key={`${level.id}-${deal}`}
-      level={{ ...level, seed: `${level.seed}#${deal}` }}
+      level={dealLevel(level, deal)}
       hasNext={!!next}
       onWin={(r) => setProgress((p) => addCoins(recordGame(p, level.id, r), winCoins(r.stars)))}
       onLoss={(r, quit) => {
