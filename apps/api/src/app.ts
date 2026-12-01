@@ -13,6 +13,7 @@
 // (kept in the device keychain); the database stores only its SHA-256.
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import Fastify, { type FastifyRequest } from 'fastify';
+import rateLimit from '@fastify/rate-limit';
 import type { Level, Swap } from '@match3/game-core';
 import type { Player, Store } from './store.ts';
 import { MAX_CONTINUES, verifyGame } from './verify.ts';
@@ -24,6 +25,10 @@ export type Deps = {
   logger?: boolean;
   /** Origin used in share links, e.g. https://match3.franciscodlx.dev. Default: the request's own. */
   publicUrl?: string;
+  /** Team ID + bundle ID of the iOS app, for universal links (apple-app-site-association). */
+  appleAppId?: string;
+  /** Requests per minute per client; off when not set (tests). */
+  rateLimit?: number;
 };
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -54,7 +59,7 @@ const gameSchema = {
 } as const;
 type GameBody = { level: string; deal: number; swaps: Swap[]; continuesAt?: number[] };
 
-export async function buildApp({ store, levels, logger = false, publicUrl }: Deps) {
+export async function buildApp({ store, levels, logger = false, publicUrl, appleAppId, rateLimit: perMinute }: Deps) {
   // removeAdditional off: a body with fields we don't know (say, a claimed score) is refused, not cleaned.
   const app = Fastify({ logger, bodyLimit: 64 * 1024, ajv: { customOptions: { removeAdditional: false } } });
 
@@ -64,7 +69,23 @@ export async function buildApp({ store, levels, logger = false, publicUrl }: Dep
     return store.playerByToken(hashToken(h.slice(7)));
   }
 
-  app.get('/health', async () => ({ ok: true }));
+  if (perMinute)
+    await app.register(rateLimit, {
+      max: perMinute,
+      timeWindow: '1 minute',
+      // Behind Cloudflare Tunnel every request comes from cloudflared: key on the visitor's IP.
+      keyGenerator: (req) => (req.headers['cf-connecting-ip'] as string | undefined) ?? req.ip,
+    });
+
+  app.get('/health', { config: { rateLimit: false } }, async () => ({ ok: true }));
+
+  // Universal links: iOS fetches this (through Apple's CDN) to let the app open /r/<id> links.
+  if (appleAppId)
+    app.get('/.well-known/apple-app-site-association', async (_req, reply) =>
+      reply.type('application/json').send({
+        applinks: { details: [{ appIDs: [appleAppId], components: [{ '/': '/r/*', comment: 'retos' }] }] },
+      }),
+    );
 
   app.post<{ Body: { name?: string } | undefined }>(
     '/v1/players',

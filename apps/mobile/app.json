@@ -13,7 +13,10 @@
       "infoPlist": {
         "CADisableMinimumFrameDurationOnPhone": true,
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "associatedDomains": [
+        "applinks:match3.franciscodlx.dev"
+      ]
     },
     "android": {
       "adaptiveIcon": {

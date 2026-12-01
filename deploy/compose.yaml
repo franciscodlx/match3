@@ -1,0 +1,41 @@
+# Production on the homelab (nitro-lab). Deployed by deploy/deploy.sh; secrets in ~/match3/.env
+# on the server (POSTGRES_PASSWORD), generated there and never committed.
+#
+# Public access: the homelab's own Cloudflare Tunnel (cloudflared, network_mode host) maps
+# match3.franciscodlx.dev → http://localhost:8790. Nothing listens on the home network.
+name: match3
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: match3
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: match3
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U match3"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    image: match3-api:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://match3:${POSTGRES_PASSWORD}@db:5432/match3
+      PUBLIC_URL: https://match3.franciscodlx.dev
+      APPLE_APP_ID: Z2G8RSF85P.com.helmmxfarma.match3
+      RATE_LIMIT_PER_MINUTE: "240"
+    ports:
+      - "127.0.0.1:8790:8788"
+
+volumes:
+  db:

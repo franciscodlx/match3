@@ -12,6 +12,7 @@
     "test:pg": "TEST_DATABASE_URL=postgres://match3:match3-dev@127.0.0.1:5434/match3_test node --experimental-strip-types --test src/*.test.ts"
   },
   "dependencies": {
+    "@fastify/rate-limit": "^11.3.0",
     "@match3/game-core": "workspace:*",
     "@match3/levels": "workspace:*",
     "fastify": "^5.12.8",

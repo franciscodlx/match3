@@ -166,4 +166,19 @@ for (const [kind, make] of stores)
       assert.equal((await app.inject({ method: 'GET', url: '/v1/challenges/zzzzzzzz' })).statusCode, 404);
       assert.equal((await app.inject({ method: 'GET', url: '/v1/challenges/../../etc' })).statusCode, 404);
     });
+
+    test('universal links file only when an app id is configured', async () => {
+      assert.equal((await app.inject({ method: 'GET', url: '/.well-known/apple-app-site-association' })).statusCode, 404);
+      const withId = await buildApp({ store, levels: LEVELS, appleAppId: 'TEAM.com.example.app', rateLimit: 1 });
+      const r = await withId.inject({ method: 'GET', url: '/.well-known/apple-app-site-association' });
+      assert.equal(r.headers['content-type'], 'application/json; charset=utf-8');
+      assert.deepEqual(r.json().applinks.details[0].appIDs, ['TEAM.com.example.app']);
+      // Rate limit per visitor IP (Cloudflare's header), health exempt.
+      const hit = () => withId.inject({ method: 'GET', url: '/v1/levels/1/leaderboard', headers: { 'cf-connecting-ip': '1.2.3.4' } });
+      assert.equal((await hit()).statusCode, 200);
+      assert.equal((await hit()).statusCode, 429);
+      assert.equal((await withId.inject({ method: 'GET', url: '/v1/levels/1/leaderboard', headers: { 'cf-connecting-ip': '5.6.7.8' } })).statusCode, 200);
+      assert.equal((await withId.inject({ method: 'GET', url: '/health' })).statusCode, 200);
+      await withId.close();
+    });
   });

@@ -12,8 +12,11 @@ import type { Swap } from '@match3/game-core';
 const BASE = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 export const apiEnabled = !!BASE;
 
-const PLAYER_KEY = 'match3.player';
-const QUEUE_KEY = 'match3.pendingGames.v1';
+// One account and one queue per server: a dev build pointed at the local API and then at
+// production must not send the local token (or local games) to production.
+const SERVER = (BASE ?? 'none').replace(/^https?:\/\//, '').replace(/[^a-zA-Z0-9.-]/g, '_');
+const PLAYER_KEY = `match3.player.${SERVER}`;
+const QUEUE_KEY = `match3.pendingGames.v1.${SERVER}`;
 const MAX_QUEUE = 50;
 const TIMEOUT_MS = 8000;
 const keychain = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };

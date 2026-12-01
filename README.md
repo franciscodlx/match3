@@ -30,6 +30,13 @@ pnpm dev                # API con recarga; migra al arrancar
 pnpm test:pg            # pruebas también contra Postgres (borra match3_test, nunca la de dev)
 ```
 
+Producción (homelab nitro-lab, `https://match3.franciscodlx.dev`, detalles en `docs/iteracion-4.md`):
+
+```bash
+deploy/deploy.sh        # copia fuentes, construye la imagen en el servidor y levanta API + Postgres
+# app contra producción: EXPO_PUBLIC_API_URL=https://match3.franciscodlx.dev npx expo start --dev-client
+```
+
 Herramientas:
 
 ```bash
