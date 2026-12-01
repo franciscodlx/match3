@@ -11,6 +11,7 @@ import {
   ViroARPlaneSelector,
   ViroARScene,
   ViroAmbientLight,
+  ViroAnimations,
   ViroBox,
   ViroDirectionalLight,
   ViroMaterials,
@@ -20,7 +21,8 @@ import {
   ViroSphere,
   ViroText,
 } from '@reactvision/react-viro';
-import { SIZE, type Board, type Kind } from '@match3/game-core';
+import { SIZE, type Cell, type Kind } from '@match3/game-core';
+import type { PieceView } from './useArGame';
 import { PIECE_COLORS } from '../theme';
 
 export const CELL = 0.04; // 4 cm per cell → a 32 cm board
@@ -33,8 +35,12 @@ export type Placement = { position: Vec3; rotationY: number; scale: number };
 
 /** What the screen hands the scene (Viro re-renders the scene when these change). */
 export type ArSceneProps = {
-  board: Board;
+  pieces: PieceView[];
   jelly: number[]; // layers by cell (r*8+c)
+  selected: Cell | null;
+  /** Placing/adjusting: the board drags, scales and rotates; pieces ignore taps. */
+  adjusting: boolean;
+  onTapPiece: (id: number) => void;
   placement: Placement | null;
   onPlace: (p: Placement) => void;
   onPlacement: (p: Placement) => void;
@@ -48,6 +54,7 @@ ViroMaterials.createMaterials({
   jelly1: { diffuseColor: 'rgba(255,122,198,0.55)', lightingModel: 'Constant', blendMode: 'Alpha' },
   jelly2: { diffuseColor: 'rgba(255,122,198,0.85)', lightingModel: 'Constant', blendMode: 'Alpha' },
   stripe: { diffuseColor: '#FFFFFF', lightingModel: 'Constant' },
+  select: { diffuseColor: 'rgba(255,212,92,0.9)', lightingModel: 'Constant', blendMode: 'Alpha' },
   colorBomb: { diffuseColor: '#F4F4F8', lightingModel: 'Blinn', shininess: 1 },
   ...Object.fromEntries(PIECE_COLORS.map((c, i) => [`piece${i}`, { diffuseColor: c, lightingModel: 'Blinn', shininess: 0.6 }])),
 });
@@ -59,8 +66,24 @@ export const cellPosition = (r: number, c: number, lift = 0): Vec3 => [
   (r - (SIZE - 1) / 2) * CELL,
 ];
 
+ViroAnimations.registerAnimations({
+  pop: { properties: { scaleX: 0.01, scaleY: 0.01, scaleZ: 0.01 }, duration: 170, easing: 'EaseIn' },
+});
+const registered = new Set<string>();
+/** A native move to cell (r, c) in `ms`; registered once per target and duration. */
+function moveAnim(r: number, c: number, ms: number) {
+  const name = `mv_${r}_${c}_${ms}`;
+  if (!registered.has(name)) {
+    const [x, , z] = cellPosition(r, c);
+    ViroAnimations.registerAnimations({ [name]: { properties: { positionX: x, positionZ: z }, duration: ms, easing: 'EaseOut' } });
+    registered.add(name);
+  }
+  return name;
+}
+
 export function ArBoardScene(props: { sceneNavigator: { viroAppProps: ArSceneProps } }) {
-  const { board, jelly, placement, onPlace, onPlacement, resetKey } = props.sceneNavigator.viroAppProps;
+  const { pieces, jelly, selected, adjusting, onTapPiece, placement, onPlace, onPlacement, resetKey } =
+    props.sceneNavigator.viroAppProps;
   const selector = useRef<ViroARPlaneSelector>(null);
   const pinchBase = useRef(1);
   const rotateBase = useRef(0);
@@ -118,9 +141,9 @@ export function ArBoardScene(props: { sceneNavigator: { viroAppProps: ArScenePro
           rotation={[0, placement.rotationY, 0]}
           scale={[placement.scale, placement.scale, placement.scale]}
           dragType="FixedToWorld"
-          onDrag={(to) => onPlacement({ ...placement, position: [to[0], to[1], to[2]] })}
-          onPinch={onPinch}
-          onRotate={onRotate}
+          onDrag={adjusting ? (to) => onPlacement({ ...placement, position: [to[0], to[1], to[2]] }) : undefined}
+          onPinch={adjusting ? onPinch : undefined}
+          onRotate={adjusting ? onRotate : undefined}
         >
           {/* Tray with a rim, so the board reads as an object on the table. */}
           <ViroBox position={[0, TRAY_H / 2, 0]} scale={[BOARD + CELL * 0.4, TRAY_H, BOARD + CELL * 0.4]} materials={['rim']} />
@@ -137,9 +160,26 @@ export function ArBoardScene(props: { sceneNavigator: { viroAppProps: ArScenePro
             ) : null,
           )}
 
-          {board.grid.flatMap((row, r) =>
-            row.map((id, c) => <Piece key={id} at={cellPosition(r, c)} color={board.colors[id]} kind={board.kinds[id]} />),
+          {selected && (
+            <ViroBox
+              position={[cellPosition(selected.r, selected.c)[0], TRAY_H + 0.002, cellPosition(selected.r, selected.c)[2]]}
+              scale={[CELL * 0.96, 0.003, CELL * 0.96]}
+              materials={['select']}
+            />
           )}
+
+          {pieces.map((p) => (
+            <ViroNode
+              key={`${p.id}:${p.ver}`}
+              position={p.from ? cellPosition(p.from[0], p.from[1]) : cellPosition(p.r, p.c)}
+              animation={p.from ? { name: moveAnim(p.r, p.c, p.ms), run: true, loop: false } : undefined}
+              onClick={adjusting ? undefined : () => onTapPiece(p.id)}
+            >
+              <ViroNode animation={p.popping ? { name: 'pop', run: true, loop: false } : undefined}>
+                <Piece color={p.color} kind={p.kind} />
+              </ViroNode>
+            </ViroNode>
+          ))}
         </ViroNode>
       )}
     </ViroARScene>
@@ -147,14 +187,14 @@ export function ArBoardScene(props: { sceneNavigator: { viroAppProps: ArScenePro
 }
 
 /** A piece: colored sphere; lines get a white band, bombs are cubes, the color bomb is white. */
-function Piece({ at, color, kind }: { at: Vec3; color: number; kind: Kind }) {
-  if (kind === 'colorBomb') return <ViroSphere position={at} radius={PIECE_R * 1.1} materials={['colorBomb']} />;
+function Piece({ color, kind }: { color: number; kind: Kind }) {
+  if (kind === 'colorBomb') return <ViroSphere radius={PIECE_R * 1.1} materials={['colorBomb']} />;
   if (kind === 'bomb') {
     const s = PIECE_R * 1.6;
-    return <ViroBox position={at} scale={[s, s, s]} materials={[`piece${color}`]} />;
+    return <ViroBox scale={[s, s, s]} materials={[`piece${color}`]} />;
   }
   return (
-    <ViroNode position={at}>
+    <ViroNode>
       <ViroSphere radius={PIECE_R} widthSegmentCount={16} heightSegmentCount={12} materials={[`piece${color}`]} />
       {(kind === 'lineH' || kind === 'lineV') && (
         <ViroBox

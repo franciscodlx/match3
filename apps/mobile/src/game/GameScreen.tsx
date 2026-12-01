@@ -37,6 +37,7 @@ import { Jelly } from './Jelly';
 import { Piece, type PieceAnim } from './Piece';
 import { playlog, playlogEnabled, type FeelLog } from './playlog';
 import { useFpsMeter, type FpsSummary } from './useFpsMeter';
+import type { StandingView } from './session';
 
 const T = { swap: 140, clear: 170, fallBase: 140, fallPerRow: 40, reshuffle: 220 };
 const HINT_AFTER_MS = 5000; // idle time before a valid move starts pulsing
@@ -72,11 +73,7 @@ export type ChallengeResultView =
   | { kind: 'sending' }
   | { kind: 'done'; beat: boolean; won: boolean; score: number; target: number; by: string }
   | { kind: 'error' };
-export type StandingView =
-  | { kind: 'sending' }
-  | { kind: 'ranked'; rank: number; best: number; score: number }
-  | { kind: 'unranked' } // won with a continue: kept, but not ranked
-  | { kind: 'offline' };
+export type { StandingView };
 
 type Hud = { score: number; movesLeft: number; combo: number; comboKey: number; collected: number[]; jelly: number[] };
 type Ending = { state: GameState; stars: number; perf: FpsSummary; feel?: FeelLog['feel'] };

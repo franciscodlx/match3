@@ -3,9 +3,10 @@ import { Alert, Share } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { dealLevel } from '@match3/game-core';
 import { LEVELS } from '@match3/levels';
-import { CONTINUE_COST, addCoins, canPlay, isUnlocked, livesAt, loseLife, recordGame, spendCoins, winCoins } from '@match3/meta';
-import { GameScreen, type StandingView } from '../../game/GameScreen';
-import { apiEnabled, createChallenge, submitGame } from '../../net/api';
+import { CONTINUE_COST, canPlay, isUnlocked, spendCoins } from '@match3/meta';
+import { GameScreen } from '../../game/GameScreen';
+import { finishLoss, finishWin, type StandingView } from '../../game/session';
+import { apiEnabled, createChallenge } from '../../net/api';
 import { now } from '../../store/clock';
 import { playlog } from '../../game/playlog';
 import { getProgress, setProgress, useProgress } from '../../store/progress';
@@ -33,25 +34,12 @@ export default function LevelRoute() {
       level={dealLevel(level, deal)}
       hasNext={!!next}
       onWin={(r, final) => {
-        setProgress((p) => addCoins(recordGame(p, level.id, r), winCoins(r.stars)));
-        if (!apiEnabled) return;
+        const verdict = finishWin(level.id, deal, r, final);
+        if (!verdict) return;
         setStanding({ kind: 'sending' });
-        submitGame({ level: level.id, deal, swaps: final.swaps, continuesAt: final.continuesAt }).then((res) =>
-          setStanding(
-            !res
-              ? { kind: 'offline' }
-              : res.ranked && res.best
-                ? { kind: 'ranked', rank: res.best.rank, best: res.best.score, score: res.score }
-                : { kind: 'unranked' },
-          ),
-        );
+        void verdict.then(setStanding);
       }}
-      onLoss={(r, quit, final) => {
-        setProgress((p) => loseLife(recordGame(p, level.id, r), now()));
-        // Finished losses are sent too (the server keeps them for difficulty tuning); a quit isn't a game.
-        if (!quit) void submitGame({ level: level.id, deal, swaps: final.swaps, continuesAt: final.continuesAt });
-        playlog({ type: 'session', event: 'life-lost', level: level.id, quit, lives: livesAt(getProgress(), now()).count });
-      }}
+      onLoss={(r, quit, final) => finishLoss(level.id, deal, r, quit, final)}
       coins={progress.coins}
       continueCost={CONTINUE_COST}
       onContinue={() => {
