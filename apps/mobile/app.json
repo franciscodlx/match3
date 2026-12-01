@@ -58,7 +58,17 @@
           "enableBackgroundRemoteNotifications": false
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "@reactvision/react-viro",
+        {
+          "provider": "none",
+          "telemetry": false,
+          "ios": {
+            "cameraUsagePermission": "La cámara se usa para jugar con el tablero sobre tu mesa (realidad aumentada)."
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

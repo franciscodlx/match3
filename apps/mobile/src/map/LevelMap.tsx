@@ -94,6 +94,14 @@ export function LevelMap() {
           </View>
         </View>
         <View style={styles.headerRight}>
+          <Pressable
+            style={styles.pill}
+            onPress={() => router.push({ pathname: '/ar/[id]', params: { id: current } })}
+            hitSlop={6}
+            accessibilityLabel="Jugar en realidad aumentada"
+          >
+            <Text style={styles.pillText}>AR</Text>
+          </Pressable>
           <Pressable onPress={() => router.push('/settings')} hitSlop={10} accessibilityLabel="Ajustes">
             <Text style={styles.gear}>⚙︎</Text>
           </Pressable>

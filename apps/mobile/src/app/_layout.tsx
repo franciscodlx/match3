@@ -61,6 +61,7 @@ export default function RootLayout() {
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
         <Stack.Screen name="ranking/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="reto/[id]" options={{ gestureEnabled: false, animation: 'fade' }} />
+        <Stack.Screen name="ar/[id]" options={{ gestureEnabled: false, animation: 'fade' }} />
       </Stack>
       <StatusBar style="light" />
     </GestureHandlerRootView>
