@@ -15,6 +15,7 @@ import {
   type GameState,
   type Kind,
   type Level,
+  type TurnResult,
 } from '@match3/game-core';
 import { feedback } from '../game/feedback';
 
@@ -37,6 +38,12 @@ export type PieceView = {
 
 export type ArHud = { score: number; movesLeft: number; combo: number };
 
+/** Around each valid turn, before its animation starts and after it settles (used to record clips). */
+export type TurnHooks = {
+  beforeTurn?: (turn: TurnResult) => Promise<void> | void;
+  afterTurn?: (turn: TurnResult) => Promise<void> | void;
+};
+
 function viewsOf(b: Board): PieceView[] {
   const out: PieceView[] = [];
   b.grid.forEach((row, r) =>
@@ -47,7 +54,7 @@ function viewsOf(b: Board): PieceView[] {
   return out;
 }
 
-export function useArGame(level: Level, onEnd: (final: GameState) => void) {
+export function useArGame(level: Level, onEnd: (final: GameState) => void, hooks: TurnHooks = {}) {
   const [initial] = useState(() => newGame(level));
   const game = useRef<GameState>(initial);
   const [view, setView] = useState(() => ({ pieces: viewsOf(initial.board), jelly: initial.jelly }));
@@ -85,6 +92,8 @@ export function useArGame(level: Level, onEnd: (final: GameState) => void) {
       const turn = playSwap(before, a, b);
       const idA = before.board.grid[a.r][a.c];
       const idB = before.board.grid[b.r][b.c];
+      // The engine already knows how this turn ends: a recorder can start before the motion.
+      if (turn.valid) await hooks.beforeTurn?.(turn);
       move(idA, b.r, b.c, T.swap);
       move(idB, a.r, a.c, T.swap);
       feedback.swap();
@@ -120,6 +129,12 @@ export function useArGame(level: Level, onEnd: (final: GameState) => void) {
 
         showBoard(step.board);
         jelly.current = step.jelly;
+        // A special created by this step is born in one of the cells that just popped: remount it
+        // at full size (if it also falls, its move below takes over).
+        for (const { id } of step.created) {
+          const p = pieces.current[id];
+          pieces.current[id] = { ...p, popping: false, from: null, ver: p.ver + 1 };
+        }
         let longest = 0;
         for (const m of step.moves) {
           const ms = T.fallBase + T.fallPerRow * (m.toRow - m.fromRow);
@@ -144,6 +159,7 @@ export function useArGame(level: Level, onEnd: (final: GameState) => void) {
       setHud({ score: turn.state.score, movesLeft: turn.state.movesLeft, combo: 0 });
       setGoals(goalProgress(turn.state));
       flush();
+      await hooks.afterTurn?.(turn);
       if (turn.state.status !== 'playing') {
         if (turn.state.status === 'won') feedback.win();
         else feedback.lose();

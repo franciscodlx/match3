@@ -1,7 +1,7 @@
 // AR mode: play a level with the board on your table. It is a normal level game (a life on a
 // loss, stars and coins on a win, sent to the ranking); only the drawing and the input change.
 // Only this screen mounts Viro, so leaving it frees the camera and the GPU for the 2D game.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { LEVELS } from '@match3/levels';
 import { canPlay, isUnlocked, winCoins } from '@match3/meta';
 import { ArBoardScene, type ArSceneProps, type Placement } from '../../ar/ArBoardScene';
 import { useArGame } from '../../ar/useArGame';
+import { share, useClipRecorder, type RecordingNavigator } from '../../ar/useClipRecorder';
 import { Goals } from '../../game/Goals';
 import { finishLoss, finishWin, type StandingView } from '../../game/session';
 import { unlockArFrameRate } from '../../../modules/ar-tuning';
@@ -91,7 +92,12 @@ function ArGame(props: {
       }
     } else finishLoss(levelId, deal, result, false, final);
   };
-  const { view, hud, goals, selected, ended, stars, tapPiece } = useArGame(level, onEnd);
+  const nav = useRef<RecordingNavigator>(null);
+  const clips = useClipRecorder(nav);
+  const { view, hud, goals, selected, ended, stars, tapPiece } = useArGame(level, onEnd, {
+    beforeTurn: clips.beforeTurn,
+    afterTurn: clips.afterTurn,
+  });
   const playing = !ended;
 
   const leave = () => {
@@ -119,7 +125,13 @@ function ArGame(props: {
 
   return (
     <View style={styles.root}>
-      <ViroARSceneNavigator autofocus initialScene={{ scene: ArBoardScene as never }} viroAppProps={sceneProps} style={styles.root} />
+      <ViroARSceneNavigator
+        ref={nav as never}
+        autofocus
+        initialScene={{ scene: ArBoardScene as never }}
+        viroAppProps={sceneProps}
+        style={styles.root}
+      />
 
       <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
         <View style={styles.row} pointerEvents="box-none">
@@ -132,6 +144,11 @@ function ArGame(props: {
               {__DEV__ && renderHz ? ` · ${renderHz} Hz` : ''}
             </Text>
           </View>
+          {placement && (
+            <Pressable style={[styles.chip, clips.manualSince !== null && styles.chipRec]} onPress={clips.toggleManual} hitSlop={8}>
+              <Text style={styles.chipText}>{clips.manualSince !== null ? '■ Detener' : '● Grabar'}</Text>
+            </Pressable>
+          )}
           {placement && playing && (
             <Pressable style={[styles.chip, adjusting && styles.chipOn]} onPress={() => setAdjusting((a) => !a)} hitSlop={8}>
               <Text style={styles.chipText}>{adjusting ? 'Listo' : 'Ajustar'}</Text>
@@ -198,6 +215,15 @@ function ArGame(props: {
                       : ''}
               </Text>
             )}
+            {clips.best && (
+              <Pressable
+                style={styles.btnClip}
+                onPress={() => share(clips.best!.url, `${clips.best!.label} en el nivel ${levelId} de Match3, sobre mi mesa 🎯`)}
+              >
+                <Text style={styles.btnClipText}>🎬 Compartir mejor jugada · {clips.best.label}</Text>
+              </Pressable>
+            )}
+            {clips.failed && <Text style={styles.dim}>No se pudo grabar el clip.</Text>}
             <View style={styles.row}>
               <Pressable style={styles.btnGhost} onPress={leave}>
                 <Text style={styles.btnText}>Mapa</Text>
@@ -229,6 +255,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   chip: { backgroundColor: glass, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
   chipOn: { backgroundColor: theme.accent },
+  chipRec: { backgroundColor: '#C8333A' },
   chipText: { color: theme.text, fontWeight: '700', fontSize: 14 },
   hud: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
   stat: { backgroundColor: glass, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, alignItems: 'center', minWidth: 64 },
@@ -252,6 +279,8 @@ const styles = StyleSheet.create({
   btn: { backgroundColor: theme.accent, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 24 },
   btnGhost: { backgroundColor: theme.surfaceHi, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 24 },
   btnText: { color: theme.text, fontWeight: '800', fontSize: 15 },
+  btnClip: { backgroundColor: '#FFB400', paddingHorizontal: 18, paddingVertical: 12, borderRadius: 24, alignSelf: 'stretch', alignItems: 'center' },
+  btnClipText: { color: '#0F1220', fontWeight: '900', fontSize: 15 },
   overlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(8,10,20,0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: { backgroundColor: theme.surface, borderRadius: 20, padding: 24, alignSelf: 'stretch', gap: 10, alignItems: 'center' },
   cardTitle: { color: theme.text, fontSize: 26, fontWeight: '800' },

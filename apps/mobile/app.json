@@ -44,7 +44,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
+          "microphonePermission": "El micrófono graba el sonido de tus clips en realidad aumentada.",
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
         }
@@ -65,7 +65,10 @@
           "provider": "none",
           "telemetry": false,
           "ios": {
-            "cameraUsagePermission": "La cámara se usa para jugar con el tablero sobre tu mesa (realidad aumentada)."
+            "cameraUsagePermission": "La cámara se usa para jugar con el tablero sobre tu mesa (realidad aumentada).",
+            "microphoneUsagePermission": "El micrófono graba el sonido de tus clips en realidad aumentada.",
+            "savePhotosPermission": "Para guardar en Fotos los clips de tus jugadas.",
+            "photosPermission": "Para guardar en Fotos los clips de tus jugadas."
           }
         }
       ]
