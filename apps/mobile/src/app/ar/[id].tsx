@@ -15,7 +15,9 @@ import { useArGame } from '../../ar/useArGame';
 import { share, useClipRecorder, type RecordingNavigator } from '../../ar/useClipRecorder';
 import { Goals } from '../../game/Goals';
 import { finishLoss, finishWin, type StandingView } from '../../game/session';
-import { unlockArFrameRate } from '../../../modules/ar-tuning';
+import { getThermalState, unlockArFrameRate } from '../../../modules/ar-tuning';
+import { takeWindow } from '../../ar/frames';
+import { playlog } from '../../game/playlog';
 import { now } from '../../store/clock';
 import { getProgress } from '../../store/progress';
 import { colors as theme } from '../../theme';
@@ -33,6 +35,20 @@ export default function ArRoute() {
   const [deal, setDeal] = useState(newDeal);
   const [placement, setPlacement] = useState<Placement | null>(null);
   const [renderHz, setRenderHz] = useState<number | null>(null);
+
+  // Playtest: a sample of the AR session every 30 s (render fps, worst frame, heat), for 5.4.
+  useEffect(() => {
+    const openedAt = Date.now();
+    playlog({ type: 'session', event: 'ar-open', level: id, thermal: getThermalState() });
+    takeWindow();
+    const timer = setInterval(() => {
+      playlog({ type: 'session', event: 'ar-check', t: Math.round((Date.now() - openedAt) / 1000), ...takeWindow(), thermal: getThermalState() });
+    }, 30_000);
+    return () => {
+      clearInterval(timer);
+      playlog({ type: 'session', event: 'ar-close', seconds: Math.round((Date.now() - openedAt) / 1000), thermal: getThermalState() });
+    };
+  }, [id]);
 
   // ViroKit caps rendering at 30 fps on anything newer than A12; lift it once the AR view exists.
   useEffect(() => {
@@ -83,6 +99,7 @@ function ArGame(props: {
   const [standing, setStanding] = useState<StandingView | null>(null);
 
   const onEnd = (final: GameState) => {
+    playlog({ type: 'session', event: 'ar-game', level: levelId, status: final.status, score: final.score, swaps: final.swaps.length });
     const result = { won: final.status === 'won', stars: 0, score: final.score };
     if (final.status === 'won') {
       const verdict = finishWin(levelId, deal, { ...result, stars: starsFor(final) }, final);

@@ -76,9 +76,24 @@ export function useArGame(level: Level, onEnd: (final: GameState) => void, hooks
     const p = pieces.current[id];
     pieces.current[id] = { ...p, from: from ?? [p.r, p.c], r, c, ms, ver: p.ver + 1, popping: false };
   };
-  /** After an animation: the node already sits at (r, c); drop `from` without remounting. */
+  /**
+   * After an animation: remount every piece that moved, standing at its final cell. If the native
+   * animation ran, nothing visibly changes; if it didn't, the piece still ends where the engine says.
+   */
   const settle = () => {
-    pieces.current = pieces.current.map((p) => (p.from ? { ...p, from: null } : p));
+    pieces.current = pieces.current.map((p) => (p.from ? { ...p, from: null, ver: p.ver + 1 } : p));
+  };
+  /** Dev check: what is drawn must match the engine's board after every turn. */
+  const verify = (b: Board) => {
+    if (!__DEV__) return;
+    let wrong = 0;
+    b.grid.forEach((row, r) =>
+      row.forEach((id, c) => {
+        const p = pieces.current[id];
+        if (p.r !== r || p.c !== c || p.popping || p.color !== b.colors[id] || p.kind !== b.kinds[id]) wrong++;
+      }),
+    );
+    if (wrong) console.warn(`[ar] ${wrong} piezas dibujadas no coinciden con el tablero del motor`);
   };
   const showBoard = (b: Board) => {
     for (let id = 0; id < pieces.current.length; id++)
@@ -156,6 +171,7 @@ export function useArGame(level: Level, onEnd: (final: GameState) => void, hooks
       }
 
       game.current = turn.state;
+      verify(turn.state.board);
       setHud({ score: turn.state.score, movesLeft: turn.state.movesLeft, combo: 0 });
       setGoals(goalProgress(turn.state));
       flush();

@@ -14,6 +14,7 @@ import {
   ViroAnimations,
   ViroBox,
   ViroDirectionalLight,
+  ViroGameLoop,
   ViroMaterials,
   ViroNode,
   ViroPinchStateTypes,
@@ -22,7 +23,8 @@ import {
   ViroText,
 } from '@reactvision/react-viro';
 import { SIZE, type Cell, type Kind } from '@match3/game-core';
-import type { PieceView } from './useArGame';
+import { T, type PieceView } from './useArGame';
+import { recordFrame } from './frames';
 import { PIECE_COLORS } from '../theme';
 
 export const CELL = 0.04; // 4 cm per cell → a 32 cm board
@@ -66,20 +68,22 @@ export const cellPosition = (r: number, c: number, lift = 0): Vec3 => [
   (r - (SIZE - 1) / 2) * CELL,
 ];
 
+// Every animation is registered up front, in one call, before any node can ask for it: a name
+// registered in the same render that uses it may not reach ViroKit in time, and then the piece
+// never moves. Moves: every target cell × every duration a turn can use (swap, falls of 1..15 rows).
+const DURATIONS = [T.swap, ...Array.from({ length: 2 * SIZE - 1 }, (_, d) => T.fallBase + T.fallPerRow * (d + 1))];
+const moveName = (r: number, c: number, ms: number) => `mv_${r}_${c}_${ms}`;
 ViroAnimations.registerAnimations({
-  pop: { properties: { scaleX: 0.01, scaleY: 0.01, scaleZ: 0.01 }, duration: 170, easing: 'EaseIn' },
+  pop: { properties: { scaleX: 0.01, scaleY: 0.01, scaleZ: 0.01 }, duration: T.clear - 20, easing: 'EaseIn' },
+  ...Object.fromEntries(
+    DURATIONS.flatMap((ms) =>
+      Array.from({ length: SIZE * SIZE }, (_, i) => {
+        const [x, , z] = cellPosition(Math.floor(i / SIZE), i % SIZE);
+        return [moveName(Math.floor(i / SIZE), i % SIZE, ms), { properties: { positionX: x, positionZ: z }, duration: ms, easing: 'EaseOut' }];
+      }),
+    ),
+  ),
 });
-const registered = new Set<string>();
-/** A native move to cell (r, c) in `ms`; registered once per target and duration. */
-function moveAnim(r: number, c: number, ms: number) {
-  const name = `mv_${r}_${c}_${ms}`;
-  if (!registered.has(name)) {
-    const [x, , z] = cellPosition(r, c);
-    ViroAnimations.registerAnimations({ [name]: { properties: { positionX: x, positionZ: z }, duration: ms, easing: 'EaseOut' } });
-    registered.add(name);
-  }
-  return name;
-}
 
 export function ArBoardScene(props: { sceneNavigator: { viroAppProps: ArSceneProps } }) {
   const { pieces, jelly, selected, adjusting, onTapPiece, placement, onPlace, onPlacement, resetKey } =
@@ -111,6 +115,7 @@ export function ArBoardScene(props: { sceneNavigator: { viroAppProps: ArScenePro
       onAnchorUpdated={(a) => selector.current?.handleAnchorUpdated(a)}
       onAnchorRemoved={(a) => a && selector.current?.handleAnchorRemoved(a)}
     >
+      <ViroGameLoop onUpdate={({ dt }) => recordFrame(dt)} />
       <ViroAmbientLight color="#ffffff" intensity={350} />
       <ViroDirectionalLight color="#ffffff" direction={[0.2, -1, -0.4]} />
 
@@ -172,7 +177,7 @@ export function ArBoardScene(props: { sceneNavigator: { viroAppProps: ArScenePro
             <ViroNode
               key={`${p.id}:${p.ver}`}
               position={p.from ? cellPosition(p.from[0], p.from[1]) : cellPosition(p.r, p.c)}
-              animation={p.from ? { name: moveAnim(p.r, p.c, p.ms), run: true, loop: false } : undefined}
+              animation={p.from ? { name: moveName(p.r, p.c, p.ms), run: true, loop: false } : undefined}
               onClick={adjusting ? undefined : () => onTapPiece(p.id)}
             >
               <ViroNode animation={p.popping ? { name: 'pop', run: true, loop: false } : undefined}>
